@@ -199,4 +199,4 @@ class Simulation():
 ψ = math.radians(float(input('enter azimuth (deg): ')))
 sim = Simulation(φ, ψ)
 sim.run()
-sim.write_results("flight_log_14.csv")
+sim.write_results("logs/flight_log_14.csv")
