@@ -106,8 +106,8 @@ class Simulation():
     def __init__(self, φ, ψ):
         self.dt = 0.01
         self.dt_min = 1e-4
-        self.dt_max = 1.0
-        self.tolerance = 1e-3
+        self.dt_max = 0.05
+        self.tolerance = 1e-9
         self.t = 0
         self.x = 0
         self.y = 0 
