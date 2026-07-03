@@ -3,7 +3,7 @@ import matplotlib.pyplot as plt
 
 t, x, y, z, v_x, v_y, v_z, v, fuel, altitude, r = [], [], [], [], [], [], [], [], [], [], []
 
-with open("logs/flight_log_16.csv") as f:
+with open("logs/flight_log_17.csv") as f:
     for row in csv.DictReader(f):
         t.append(float(row["t"]))
         x.append(float(row["x"]))

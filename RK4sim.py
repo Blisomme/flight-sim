@@ -105,6 +105,9 @@ class FlightLogger:
 class Simulation():
     def __init__(self, φ, ψ):
         self.dt = 0.01
+        self.dt_min = 1e-4
+        self.dt_max = 1.0
+        self.tolerance = 1e-3
         self.t = 0
         self.x = 0
         self.y = 0 
@@ -138,60 +141,172 @@ class Simulation():
         return v_x, v_y, v_z, a_x, a_y, a_z
 
 
+    #region RKF45 coefficients
+    # stage time fractions
+    c2 = 1/4
+    c3 = 3/8
+    c4 = 12/13
+    c5 = 1
+    c6 = 1/2
 
+    # stage combination coefficients
+    a21 = 1/4
+
+    a31 = 3/32
+    a32 = 9/32
+
+    a41 = 1932/2197
+    a42 = -7200/2197
+    a43 = 7296/2197
+
+    a51 = 439/216
+    a52 = -8
+    a53 = 3680/513
+    a54 = -845/4104
+
+    a61 = -8/27
+    a62 = 2
+    a63 = -3544/2565
+    a64 = 1859/4104
+    a65 = -11/40
+
+    # 4th-order weights
+    b1 = 25/216
+    b2 = 0
+    b3 = 1408/2565
+    b4 = 2197/4104
+    b5 = -1/5
+    b6 = 0
+
+    # 5th-order weights
+    b1s = 16/135
+    b2s = 0
+    b3s = 6656/12825
+    b4s = 28561/56430
+    b5s = -9/50
+    b6s = 2/55
+    #endregion
 
     def run(self):
         while True:
             altitude_prev = self.altitude
-            self.t = self.t + self.dt
+            x_prev, y_prev, z_prev = self.x, self.y, self.z
+            v_x_prev, v_y_prev, v_z_prev = self.v_x, self.v_y, self.v_z
+            fuel_prev = self.rocket.fuel_mass
             k1 = self._derivatives(self.x,self.y,self.z,self.v_x,self.v_y,self.v_z,self.rocket.fuel_mass)
             v_x_k1, v_y_k1, v_z_k1, a_x_k1, a_y_k1, a_z_k1 = k1
-            x_k2 = self.x + v_x_k1*self.dt/2
-            y_k2 = self.y + v_y_k1*self.dt/2
-            z_k2 = self.z + v_z_k1*self.dt/2
-            v_x_k2 = self.v_x + a_x_k1*self.dt/2
-            v_y_k2 = self.v_y + a_y_k1*self.dt/2
-            v_z_k2 = self.v_z + a_z_k1*self.dt/2
-            fuel_k2 = self.rocket.burn(self.rocket.fuel_mass, self.dt/2)
-            k2 = self._derivatives(x_k2,y_k2,z_k2,v_x_k2,v_y_k2,v_z_k2,fuel_k2)
-            v_x_k2, v_y_k2, v_z_k2, a_x_k2, a_y_k2, a_z_k2 = k2
-            x_k3 = self.x + v_x_k2*self.dt/2
-            y_k3 = self.y + v_y_k2*self.dt/2
-            z_k3 = self.z + v_z_k2*self.dt/2
-            v_x_k3 = self.v_x + a_x_k2*self.dt/2
-            v_y_k3 = self.v_y + a_y_k2*self.dt/2
-            v_z_k3 = self.v_z + a_z_k2*self.dt/2
-            fuel_k3 = self.rocket.burn(self.rocket.fuel_mass, self.dt/2)
-            k3 = self._derivatives(x_k3,y_k3,z_k3,v_x_k3,v_y_k3,v_z_k3,fuel_k3)
-            v_x_k3, v_y_k3, v_z_k3, a_x_k3, a_y_k3, a_z_k3 = k3
-            x_k4 = self.x + v_x_k3*self.dt
-            y_k4 = self.y + v_y_k3*self.dt
-            z_k4 = self.z + v_z_k3*self.dt
-            v_x_k4 = self.v_x + a_x_k3*self.dt
-            v_y_k4 = self.v_y + a_y_k3*self.dt
-            v_z_k4 = self.v_z + a_z_k3*self.dt
-            fuel_k4 = self.rocket.burn(self.rocket.fuel_mass, self.dt)
-            k4 = self._derivatives(x_k4,y_k4,z_k4,v_x_k4,v_y_k4,v_z_k4,fuel_k4)
-            v_x_k4, v_y_k4, v_z_k4, a_x_k4, a_y_k4, a_z_k4 = k4
-            self.x += (self.dt/6) * (v_x_k1 + 2*v_x_k2 + 2*v_x_k3 + v_x_k4)
-            self.y += (self.dt/6) * (v_y_k1 + 2*v_y_k2 + 2*v_y_k3 + v_y_k4)
-            self.z += (self.dt/6) * (v_z_k1 + 2*v_z_k2 + 2*v_z_k3 + v_z_k4)
-            self.v_x += (self.dt/6) * (a_x_k1 + 2*a_x_k2 + 2*a_x_k3 + a_x_k4)
-            self.v_y += (self.dt/6) * (a_y_k1 + 2*a_y_k2 + 2*a_y_k3 + a_y_k4)
-            self.v_z += (self.dt/6) * (a_z_k1 + 2*a_z_k2 + 2*a_z_k3 + a_z_k4)
+            x_k2 = self.x + v_x_k1*self.dt*self.a21
+            y_k2 = self.y + v_y_k1*self.dt*self.a21
+            z_k2 = self.z + v_z_k1*self.dt*self.a21
+            v_x_k2 = self.v_x + a_x_k1*self.dt*self.a21
+            v_y_k2 = self.v_y + a_y_k1*self.dt*self.a21
+            v_z_k2 = self.v_z + a_z_k1*self.dt*self.a21
+            fuel_k2 = self.rocket.burn(self.rocket.fuel_mass, self.c2 * self.dt)
 
-            self.rocket.fuel_mass = self.rocket.burn(self.rocket.fuel_mass, self.dt)
-            self.r = math.sqrt(self.x**2 + self.y**2 + (self.z+self.earth.R)**2)
-            self.altitude = self.r - self.earth.R
-            v_total = math.sqrt(self.v_x**2 + self.v_y**2 + self.v_z**2)
-            v_r = (self.v_x * self.x + self.v_y * self.y + self.v_z * (self.z + self.earth.R)) / self.r
-            self.flightlogger.record(self.t, self.x, self.y, self.z, self.v_x, self.v_y, self.v_z, v_total, self.rocket.fuel_mass, self.altitude, self.r)
-            if self.r <= self.earth.R and v_r <= 0:
-                self._landing_interpolation(altitude_prev)
-                break
-    def _landing_interpolation(self, altitude_prev):
+            k2 = self._derivatives(x_k2,y_k2,z_k2,v_x_k2,v_y_k2,v_z_k2,fuel_k2)
+            _,_,_, a_x_k2 , a_y_k2, a_z_k2 = k2
+            x_k3 = self.x + v_x_k1*self.dt*self.a31 + v_x_k2*self.dt*self.a32
+            y_k3 = self.y + v_y_k1*self.dt*self.a31 + v_y_k2*self.dt*self.a32
+            z_k3 = self.z + v_z_k1*self.dt*self.a31 + v_z_k2*self.dt*self.a32
+            v_x_k3 = self.v_x + a_x_k1*self.dt*self.a31 + a_x_k2*self.dt*self.a32
+            v_y_k3 = self.v_y + a_y_k1*self.dt*self.a31 + a_y_k2*self.dt*self.a32
+            v_z_k3 = self.v_z + a_z_k1*self.dt*self.a31 + a_z_k2*self.dt*self.a32
+            fuel_k3 = self.rocket.burn(self.rocket.fuel_mass, self.c3 * self.dt)
+
+            k3 = self._derivatives(x_k3, y_k3, z_k3, v_x_k3, v_y_k3, v_z_k3, fuel_k3)
+            _,_,_, a_x_k3, a_y_k3, a_z_k3 = k3
+            x_k4 = self.x + v_x_k1*self.dt*self.a41 + v_x_k2*self.dt*self.a42 + v_x_k3*self.dt*self.a43
+            y_k4 = self.y + v_y_k1*self.dt*self.a41 + v_y_k2*self.dt*self.a42 + v_y_k3*self.dt*self.a43
+            z_k4 = self.z + v_z_k1*self.dt*self.a41 + v_z_k2*self.dt*self.a42 + v_z_k3*self.dt*self.a43
+            v_x_k4 = self.v_x + a_x_k1*self.dt*self.a41 + a_x_k2*self.dt*self.a42 + a_x_k3*self.dt*self.a43
+            v_y_k4 = self.v_y + a_y_k1*self.dt*self.a41 + a_y_k2*self.dt*self.a42 + a_y_k3*self.dt*self.a43
+            v_z_k4 = self.v_z + a_z_k1*self.dt*self.a41 + a_z_k2*self.dt*self.a42 + a_z_k3*self.dt*self.a43
+            fuel_k4 = self.rocket.burn(self.rocket.fuel_mass, self.c4 * self.dt)
+
+            k4 = self._derivatives(x_k4, y_k4, z_k4, v_x_k4, v_y_k4, v_z_k4, fuel_k4)
+            _,_,_, a_x_k4, a_y_k4, a_z_k4 = k4
+            x_k5 = self.x + v_x_k1*self.dt*self.a51 + v_x_k2*self.dt*self.a52 + v_x_k3*self.dt*self.a53 + v_x_k4*self.dt*self.a54
+            y_k5 = self.y + v_y_k1*self.dt*self.a51 + v_y_k2*self.dt*self.a52 + v_y_k3*self.dt*self.a53 + v_y_k4*self.dt*self.a54
+            z_k5 = self.z + v_z_k1*self.dt*self.a51 + v_z_k2*self.dt*self.a52 + v_z_k3*self.dt*self.a53 + v_z_k4*self.dt*self.a54
+            v_x_k5 = self.v_x + a_x_k1*self.dt*self.a51 + a_x_k2*self.dt*self.a52 + a_x_k3*self.dt*self.a53 + a_x_k4*self.dt*self.a54
+            v_y_k5 = self.v_y + a_y_k1*self.dt*self.a51 + a_y_k2*self.dt*self.a52 + a_y_k3*self.dt*self.a53 + a_y_k4*self.dt*self.a54
+            v_z_k5 = self.v_z + a_z_k1*self.dt*self.a51 + a_z_k2*self.dt*self.a52 + a_z_k3*self.dt*self.a53 + a_z_k4*self.dt*self.a54
+            fuel_k5 = self.rocket.burn(self.rocket.fuel_mass, self.c5 * self.dt)
+
+            k5 = self._derivatives(x_k5, y_k5, z_k5, v_x_k5, v_y_k5, v_z_k5, fuel_k5)
+            _,_,_, a_x_k5, a_y_k5, a_z_k5 = k5
+            x_k6 = self.x + v_x_k1*self.dt*self.a61 + v_x_k2*self.dt*self.a62 + v_x_k3*self.dt*self.a63 + v_x_k4*self.dt*self.a64 + v_x_k5*self.dt*self.a65
+            y_k6 = self.y + v_y_k1*self.dt*self.a61 + v_y_k2*self.dt*self.a62 + v_y_k3*self.dt*self.a63 + v_y_k4*self.dt*self.a64 + v_y_k5*self.dt*self.a65
+            z_k6 = self.z + v_z_k1*self.dt*self.a61 + v_z_k2*self.dt*self.a62 + v_z_k3*self.dt*self.a63 + v_z_k4*self.dt*self.a64 + v_z_k5*self.dt*self.a65
+            v_x_k6 = self.v_x + a_x_k1*self.dt*self.a61 + a_x_k2*self.dt*self.a62 + a_x_k3*self.dt*self.a63 + a_x_k4*self.dt*self.a64 + a_x_k5*self.dt*self.a65
+            v_y_k6 = self.v_y + a_y_k1*self.dt*self.a61 + a_y_k2*self.dt*self.a62 + a_y_k3*self.dt*self.a63 + a_y_k4*self.dt*self.a64 + a_y_k5*self.dt*self.a65
+            v_z_k6 = self.v_z + a_z_k1*self.dt*self.a61 + a_z_k2*self.dt*self.a62 + a_z_k3*self.dt*self.a63 + a_z_k4*self.dt*self.a64 + a_z_k5*self.dt*self.a65
+            fuel_k6 = self.rocket.burn(self.rocket.fuel_mass, self.c6 * self.dt)
+
+            k6 = self._derivatives(x_k6, y_k6, z_k6, v_x_k6, v_y_k6, v_z_k6, fuel_k6)
+            _,_,_, a_x_k6, a_y_k6, a_z_k6 = k6
+           
+            x_k4th = self.x + self.dt*(self.b1*v_x_k1 + self.b2*v_x_k2 + self.b3*v_x_k3 + self.b4*v_x_k4 + self.b5*v_x_k5+self.b6*v_x_k6)
+            y_k4th = self.y + self.dt*(self.b1*v_y_k1 + self.b2*v_y_k2 + self.b3*v_y_k3 + self.b4*v_y_k4 + self.b5*v_y_k5+self.b6*v_y_k6)
+            z_k4th = self.z + self.dt*(self.b1*v_z_k1 + self.b2*v_z_k2 + self.b3*v_z_k3 + self.b4*v_z_k4 + self.b5*v_z_k5+self.b6*v_z_k6)
+            v_x_k4th = self.v_x + self.dt*(self.b1*a_x_k1 + self.b2*a_x_k2 + self.b3*a_x_k3 + self.b4*a_x_k4 + self.b5*a_x_k5 + self.b6*a_x_k6)
+            v_y_k4th = self.v_y + self.dt*(self.b1*a_y_k1 + self.b2*a_y_k2 + self.b3*a_y_k3 + self.b4*a_y_k4 + self.b5*a_y_k5 + self.b6*a_y_k6)
+            v_z_k4th = self.v_z + self.dt*(self.b1*a_z_k1 + self.b2*a_z_k2 + self.b3*a_z_k3 + self.b4*a_z_k4 + self.b5*a_z_k5 + self.b6*a_z_k6)
+
+            x_k5th = self.x + self.dt*(self.b1s*v_x_k1 + self.b2s*v_x_k2 + self.b3s*v_x_k3 + self.b4s*v_x_k4 + self.b5s*v_x_k5+self.b6s*v_x_k6)
+            y_k5th = self.y + self.dt*(self.b1s*v_y_k1 + self.b2s*v_y_k2 + self.b3s*v_y_k3 + self.b4s*v_y_k4 + self.b5s*v_y_k5+self.b6s*v_y_k6)
+            z_k5th = self.z + self.dt*(self.b1s*v_z_k1 + self.b2s*v_z_k2 + self.b3s*v_z_k3 + self.b4s*v_z_k4 + self.b5s*v_z_k5+self.b6s*v_z_k6)
+            v_x_k5th = self.v_x + self.dt*(self.b1s*a_x_k1 + self.b2s*a_x_k2 + self.b3s*a_x_k3 + self.b4s*a_x_k4 + self.b5s*a_x_k5 + self.b6s*a_x_k6)
+            v_y_k5th = self.v_y + self.dt*(self.b1s*a_y_k1 + self.b2s*a_y_k2 + self.b3s*a_y_k3 + self.b4s*a_y_k4 + self.b5s*a_y_k5 + self.b6s*a_y_k6)
+            v_z_k5th = self.v_z + self.dt*(self.b1s*a_z_k1 + self.b2s*a_z_k2 + self.b3s*a_z_k3 + self.b4s*a_z_k4 + self.b5s*a_z_k5 + self.b6s*a_z_k6)
+
+            error_x = abs(x_k4th - x_k5th)
+            error_y = abs(y_k4th - y_k5th)
+            error_z = abs(z_k4th - z_k5th)
+            error_v_x = abs(v_x_k4th - v_x_k5th)
+            error_v_y = abs(v_y_k4th - v_y_k5th)
+            error_v_z = abs(v_z_k4th - v_z_k5th)
+
+            maxae = max(error_x, error_y, error_z, error_v_x, error_v_y, error_v_z)
+            safe_error = max(maxae, 1e-12)
+            new_dt = self.dt * 0.9 * (self.tolerance / safe_error)**0.2
+            new_dt = max(self.dt_min, min(new_dt, self.dt_max))
+
+            if maxae <= self.tolerance:
+                self.t += self.dt
+                self.x = x_k5th
+                self.y = y_k5th
+                self.z = z_k5th
+                self.v_x = v_x_k5th
+                self.v_y = v_y_k5th
+                self.v_z = v_z_k5th
+                self.rocket.fuel_mass = self.rocket.burn(self.rocket.fuel_mass, self.dt)
+                self.r = math.sqrt(self.x**2 + self.y**2 + (self.z+self.earth.R)**2)
+                self.altitude = self.r - self.earth.R
+                v_total = math.sqrt(self.v_x**2 + self.v_y**2 + self.v_z**2)
+                v_r = (self.v_x * self.x + self.v_y * self.y + self.v_z * (self.z + self.earth.R)) / self.r
+                if self.r <= self.earth.R and v_r <= 0:
+                    self._landing_interpolation(altitude_prev, x_prev, y_prev, z_prev, v_x_prev, v_y_prev, v_z_prev, fuel_prev)
+                    v_total = math.sqrt(self.v_x**2 + self.v_y**2 + self.v_z**2)
+                    self.flightlogger.record(self.t, self.x, self.y, self.z, self.v_x, self.v_y, self.v_z, v_total, self.rocket.fuel_mass, self.altitude, self.r)
+                    break
+                self.flightlogger.record(self.t, self.x, self.y, self.z, self.v_x, self.v_y, self.v_z, v_total, self.rocket.fuel_mass, self.altitude, self.r)
+                self.dt = new_dt
+            else:
+                self.dt = new_dt
+
+    def _landing_interpolation(self, altitude_prev, x_prev, y_prev, z_prev, v_x_prev, v_y_prev, v_z_prev, fuel_prev):
         fraction = altitude_prev / (altitude_prev - self.altitude)
         self.t = self.t - (1 - fraction) * self.dt
+        self.x = x_prev + fraction * (self.x - x_prev)
+        self.y = y_prev + fraction * (self.y - y_prev)
+        self.z = z_prev + fraction * (self.z - z_prev)
+        self.v_x = v_x_prev + fraction * (self.v_x - v_x_prev)
+        self.v_y = v_y_prev + fraction * (self.v_y - v_y_prev)
+        self.v_z = v_z_prev + fraction * (self.v_z - v_z_prev)
+        self.rocket.fuel_mass = fuel_prev + fraction * (self.rocket.fuel_mass - fuel_prev)
+        self.r = math.sqrt(self.x**2 + self.y**2 + (self.z+self.earth.R)**2)
+        self.altitude = self.r - self.earth.R
     def write_results(self, filename):
         self.flightlogger.write_csv(filename)
 
@@ -199,4 +314,4 @@ class Simulation():
 ψ = math.radians(float(input('enter azimuth (deg): ')))
 sim = Simulation(φ, ψ)
 sim.run()
-sim.write_results("logs/flight_log_14.csv")
+sim.write_results("logs/flight_log_17.csv")
