@@ -1,6 +1,6 @@
 import math
 import csv
-
+import collections
 
 
 
@@ -20,14 +20,103 @@ class Earth():
         return g_x, g_y, g_z
 
 class Atmosphere():
+    # h_b is base altitude
+    # T_b is base temp
+    # P_b is base pressure
+    # L_b is base lapse rate
+    g0 = 9.80665
+    R_specific = 287.05
+    Layer = collections.namedtuple("Layer", ["h_b", "T_b", "P_b", "L_b"])
+    layers = {"T_s":Layer(0,     288.15,  101325,   -0.0065),
+              "T_p":Layer(11000, 216.65,  22632.1,   0),
+              "S_l":Layer(20000, 216.65,  5474.89,   0.001),
+              "S_u":Layer(32000, 228.65,  868.019,   0.0028),
+              "S_p":Layer(47000, 270.65,  110.906,   0),
+              "M_l":Layer(51000, 270.65,  66.9389,  -0.0028),
+              "M_u":Layer(71000, 214.65,  3.95642,  -0.002),
+              }
+              
     def __init__(self) -> None:
         self.earth = Earth()
-    def Atm_density(self,altitude):
-        ρ = 1.225 * 2.718**(-altitude/8500)
-        return ρ
+
+
+
+
+
+    def Atm_temperature(self,altitude):
+        if altitude < self.layers["T_p"].h_b:
+            layer = self.layers["T_s"]
+        elif altitude < self.layers["S_l"].h_b:
+            layer = self.layers["T_p"]
+        elif altitude < self.layers["S_u"].h_b:
+            layer = self.layers["S_l"]
+        elif altitude < self.layers["S_p"].h_b:
+            layer = self.layers["S_u"]
+        elif altitude < self.layers["M_l"].h_b:
+            layer = self.layers["S_p"]
+        elif altitude < self.layers["M_u"].h_b:
+            layer = self.layers["M_l"]
+        else:
+            layer = self.layers["M_u"]
+        T = layer.T_b + layer.L_b*(altitude-layer.h_b)
+        return T
+        
+
     def Atm_pressure(self,altitude):
-        P_0 = 101325 * 2.718**(-altitude/8500)
+        if altitude < self.layers["T_p"].h_b:
+            layer = self.layers["T_s"]
+        elif altitude < self.layers["S_l"].h_b:
+            layer = self.layers["T_p"]
+        elif altitude < self.layers["S_u"].h_b:
+            layer = self.layers["S_l"]
+        elif altitude < self.layers["S_p"].h_b:
+            layer = self.layers["S_u"]
+        elif altitude < self.layers["M_l"].h_b:
+            layer = self.layers["S_p"]
+        elif altitude < self.layers["M_u"].h_b:
+            layer = self.layers["M_l"]
+        else:
+            layer = self.layers["M_u"]
+
+        T = self.Atm_temperature(altitude)
+        if layer.L_b == 0:
+            P_0 = layer.P_b * math.exp(-self.g0 * (altitude - layer.h_b) / (self.R_specific * layer.T_b))
+        else:
+            P_0 = layer.P_b * (T / layer.T_b) ** (-self.g0 / (self.R_specific * layer.L_b))
         return P_0
+    
+
+        
+    def Atm_density(self,altitude):
+        if altitude < self.layers["T_p"].h_b:
+            layer = self.layers["T_s"]
+        elif altitude < self.layers["S_l"].h_b:
+            layer = self.layers["T_p"]
+        elif altitude < self.layers["S_u"].h_b:
+            layer = self.layers["S_l"]
+        elif altitude < self.layers["S_p"].h_b:
+            layer = self.layers["S_u"]
+        elif altitude < self.layers["M_l"].h_b:
+            layer = self.layers["S_p"]
+        elif altitude < self.layers["M_u"].h_b:
+            layer = self.layers["M_l"]
+        else:
+            layer = self.layers["M_u"]
+
+        T = self.Atm_temperature(altitude)
+        P = self.Atm_pressure(altitude)
+        ρ = P / (self.R_specific * T)
+        return ρ
+
+# class Atmosphere():
+#     def __init__(self) -> None:
+#         self.earth = Earth()
+#     def Atm_density(self,altitude):
+#         ρ = 1.225 * 2.718**(-altitude/8500)
+#         return ρ
+#     def Atm_pressure(self,altitude):
+#         P_0 = 101325 * 2.718**(-altitude/8500)
+#         return P_0
 
 
 class Rocket():
@@ -314,4 +403,4 @@ class Simulation():
 ψ = math.radians(float(input('enter azimuth (deg): ')))
 sim = Simulation(φ, ψ)
 sim.run()
-sim.write_results("logs/flight_log_17.csv")
+sim.write_results("logs/flight_log_18.csv")
