@@ -20,10 +20,10 @@ class Earth():
         return g_x, g_y, g_z
 
 class Atmosphere():
-    # h_b is base altitude
-    # T_b is base temp
-    # P_b is base pressure
-    # L_b is base lapse rate
+    # h_b - base altitude
+    # T_b - base temp
+    # P_b - base pressure
+    # L_b - base lapse rate
     g0 = 9.80665
     R_specific = 287.05
     Layer = collections.namedtuple("Layer", ["h_b", "T_b", "P_b", "L_b"])
@@ -38,10 +38,6 @@ class Atmosphere():
               
     def __init__(self) -> None:
         self.earth = Earth()
-
-
-
-
 
     def Atm_temperature(self,altitude):
         if altitude < self.layers["T_p"].h_b:
@@ -88,35 +84,12 @@ class Atmosphere():
 
         
     def Atm_density(self,altitude):
-        if altitude < self.layers["T_p"].h_b:
-            layer = self.layers["T_s"]
-        elif altitude < self.layers["S_l"].h_b:
-            layer = self.layers["T_p"]
-        elif altitude < self.layers["S_u"].h_b:
-            layer = self.layers["S_l"]
-        elif altitude < self.layers["S_p"].h_b:
-            layer = self.layers["S_u"]
-        elif altitude < self.layers["M_l"].h_b:
-            layer = self.layers["S_p"]
-        elif altitude < self.layers["M_u"].h_b:
-            layer = self.layers["M_l"]
-        else:
-            layer = self.layers["M_u"]
-
         T = self.Atm_temperature(altitude)
         P = self.Atm_pressure(altitude)
         ρ = P / (self.R_specific * T)
         return ρ
 
-# class Atmosphere():
-#     def __init__(self) -> None:
-#         self.earth = Earth()
-#     def Atm_density(self,altitude):
-#         ρ = 1.225 * 2.718**(-altitude/8500)
-#         return ρ
-#     def Atm_pressure(self,altitude):
-#         P_0 = 101325 * 2.718**(-altitude/8500)
-#         return P_0
+
 
 
 class Rocket():
@@ -169,25 +142,19 @@ class FlightLogger:
         self.log = []
     
     def record(self, t, x, y, z, v_x, v_y, v_z, v_total, fuel_mass, altitude, r):
+        # store raw values; rounding happens only when writing the CSV
         self.log.append({
-            "t": round(t, 2),
-            "x": round(x, 2),
-            "y": round(y, 2),
-            "z": round(z, 2),
-            "v_x": round(v_x, 2),
-            "v_y": round(v_y, 2),
-            "v_z": round(v_z, 2),
-            "v": round(v_total, 2),
-            "fuel": round(fuel_mass, 2),
-            "altitude": round(altitude, 2),
-            "r": round(r, 2)
+            "t": t, "x": x, "y": y, "z": z,
+            "v_x": v_x, "v_y": v_y, "v_z": v_z, "v": v_total,
+            "fuel": fuel_mass, "altitude": altitude, "r": r
         })
-    
+
     def write_csv(self, filename):
         with open(filename, "w", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=["t", "x", "y", "z", "v_x", "v_y", "v_z", "v", "fuel", "altitude", "r"])
             writer.writeheader()
-            writer.writerows(row for row in self.log if row["altitude"] >= 0)
+            writer.writerows({k: round(v, 2) for k, v in row.items()}
+                             for row in self.log if round(row["altitude"], 2) >= 0)
 
 
 
@@ -276,8 +243,17 @@ class Simulation():
     b6s = 2/55
     #endregion
 
-    def run(self):
+    def run(self, t_end=None):
         while True:
+            if t_end is not None:
+                if self.t >= t_end - 1e-9:
+                    break
+                if self.t + self.dt > t_end:
+                    self.dt = t_end - self.t   # clip last step to land exactly on t_end
+            if self.rocket.fuel_mass >  0:
+                fuel_t = self.rocket.fuel_mass / self.rocket.fuel.burn_rate
+                if fuel_t < self.dt:
+                    self.dt = fuel_t
             altitude_prev = self.altitude
             x_prev, y_prev, z_prev = self.x, self.y, self.z
             v_x_prev, v_y_prev, v_z_prev = self.v_x, self.v_y, self.v_z
@@ -399,8 +375,9 @@ class Simulation():
     def write_results(self, filename):
         self.flightlogger.write_csv(filename)
 
-φ = math.radians(float(input('enter elevation (deg): ')))
-ψ = math.radians(float(input('enter azimuth (deg): ')))
-sim = Simulation(φ, ψ)
-sim.run()
-sim.write_results("logs/flight_log_18.csv")
+if __name__ == "__main__":
+    φ = math.radians(float(input('enter elevation (deg): ')))
+    ψ = math.radians(float(input('enter azimuth (deg): ')))
+    sim = Simulation(φ, ψ)
+    sim.run()
+    sim.write_results("logs/flight_log_18.csv") 
