@@ -100,6 +100,6 @@ py plot3d.py                 # plot that flight in 3D
 - **Non-rotating Earth.** There's no Coriolis effect and no free eastward speed at launch. Because the Earth model is spherically symmetric and doesn't rotate, only the distance to a target matters, not its direction.
 - **Fixed thrust direction.** Real rockets follow a pitch programme or gravity turn.
 - **Single stage.** Long-range flights would need staging.
-- **The atmosphere's top layer isn't capped.** Standard ISA ends at 86 km, but the model keeps extending its top layer upwards, and above about 178 km the temperature formula goes negative. This doesn't affect the results above, whose flights stay far lower, but it must be capped before long-range runs.
+- **Atmosphere ends at 86 km.** Above the top of the standard ISA model, density and pressure are taken as zero (vacuum). The real air there is over 100,000 times thinner than at sea level, so this barely changes anything.
 - **Error control uses one absolute tolerance** for both positions (m) and velocities (m/s). A per-variable relative tolerance would be more robust.
 - **Step-size floor.** If a step fails even at the minimum step size, the loop doesn't yet have a way out.

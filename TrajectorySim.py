@@ -26,6 +26,7 @@ class Atmosphere():
     # L_b - base lapse rate
     g0 = 9.80665
     R_specific = 287.05
+    h_top = 86000   # ISA ends here; above it the top layer's formula breaks down
     Layer = collections.namedtuple("Layer", ["h_b", "T_b", "P_b", "L_b"])
     layers = {"T_s":Layer(0,     288.15,  101325,   -0.0065),
               "T_p":Layer(11000, 216.65,  22632.1,   0),
@@ -59,6 +60,8 @@ class Atmosphere():
         
 
     def Atm_pressure(self,altitude):
+        if altitude > self.h_top:
+            return 0   # above the ISA model: treat as vacuum
         if altitude < self.layers["T_p"].h_b:
             layer = self.layers["T_s"]
         elif altitude < self.layers["S_l"].h_b:
@@ -84,6 +87,8 @@ class Atmosphere():
 
         
     def Atm_density(self,altitude):
+        if altitude > self.h_top:
+            return 0   # above the ISA model: no air, so no drag
         T = self.Atm_temperature(altitude)
         P = self.Atm_pressure(altitude)
         ρ = P / (self.R_specific * T)
